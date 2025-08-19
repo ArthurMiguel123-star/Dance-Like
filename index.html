@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dance Like! — Jogo de Dança no Navegador</title>
+  <style>
+    :root{
+      --bg:#0b1020;--card:#0f1733;--accent:#7c3aed;--text:#e5e7eb;--muted:#94a3b8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Ubuntu,Arial,sans-serif;background:radial-gradient(1200px 600px at 10% -10%,#18224a 0%,#0b1020 45%),linear-gradient(160deg,#0b1020,#0b1020);color:var(--text)}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid rgba(255,255,255,.06);backdrop-filter:blur(6px);position:sticky;top:0;z-index:5}
+    header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
+    header .pill{font-size:12px;padding:6px 10px;border:1px solid rgba(255,255,255,.12);border-radius:999px;color:var(--muted)}
+    main{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;padding:18px;max-width:1200px;margin:0 auto}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35);overflow:hidden}
+    .card h2{margin:0;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.06);font-size:16px;letter-spacing:.3px;color:#fff}
+    .stage{position:relative;aspect-ratio:16/10;background:#030712}
+    video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(.95) saturate(1.05)}
+    canvas#overlay{position:absolute;inset:0}
+    .hud{position:absolute;left:12px;bottom:12px;display:flex;gap:10px;align-items:center}
+    .hud .score{font-weight:800;font-size:22px;background:rgba(124,58,237,.2);border:1px solid rgba(124,58,237,.5);padding:8px 12px;border-radius:14px}
+    .hud .status{font-size:13px;color:var(--muted);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:8px 10px;border-radius:12px}
+
+    .panel{padding:14px 14px 16px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+    .row label{font-size:13px;color:var(--muted)}
+    .btn{appearance:none;border:none;background:linear-gradient(180deg,#8247ff,#5b2fd1);color:white;padding:10px 14px;border-radius:12px;font-weight:700;cursor:pointer;box-shadow:0 12px 24px rgba(124,58,237,.35);transition:transform .06s ease}
+    .btn:active{transform:translateY(1px)}
+    .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,.2);box-shadow:none;color:var(--text)}
+    .progress{height:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);border-radius:999px;overflow:hidden}
+    .progress>span{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,#a78bfa);width:0%}
+    .moveNow{font-size:28px;font-weight:900;letter-spacing:.3px;margin:0}
+    .help{font-size:13px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+
+    .tips{padding:12px 14px;color:#cbd5e1;font-size:14px}
+    .tips ul{margin:8px 0 0 18px}
+    footer{padding:18px;text-align:center;color:var(--muted);font-size:12px}
+    .good{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--err)}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎵 Dance Like! <span class="pill">beta</span></h1>
+    <span class="pill">Dê permissão à câmera • Funciona melhor em pé</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Palco</h2>
+      <div class="stage">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="hud">
+          <div class="score">Pontos: <span id="score">0</span></div>
+          <div class="status">Status: <span id="status">carregando modelo…</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Controle</h2>
+      <div class="panel">
+        <div class="row">
+          <button class="btn" id="btnStart">▶️ Começar</button>
+          <button class="btn secondary" id="btnStop">⏹️ Parar</button>
+          <button class="btn secondary" id="btnCalib">🧭 Calibrar postura</button>
+        </div>
+        <div class="row">
+          <label for="fileMusic">Música (opcional):</label>
+          <input type="file" id="fileMusic" accept="audio/*" />
+          <button class="btn secondary" id="btnMetronome">🕒 Batida</button>
+        </div>
+        <div class="row">
+          <div class="progress" style="width:100%"><span id="prog"></span></div>
+        </div>
+        <div class="grid">
+          <h3 class="moveNow">Movimento: <span id="moveName">—</span></h3>
+          <p class="help">Imite o movimento exibido. Você ganha pontos quando sua pose combina com o passo atual. Use roupas que destaquem braços e tronco, fique a ~2m da câmera, com boa luz.</p>
+          <div class="tips">
+            <strong>Dicas rápidas:</strong>
+            <ul>
+              <li>HTTPS/localhost é necessário para usar a câmera.</li>
+              <li>Se o vídeo travar, tente reduzir abas abertas.</li>
+              <li>Calibre ficando em pé, braços relaxados, olhando de frente.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>Feito com ❤️ usando MoveNet + TensorFlow.js. Este é um protótipo educativo.</footer>
+
+  <!-- TensorFlow & Pose Detection -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.18.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter@4.18.0/dist/tf-converter.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgl@4.18.0/dist/tf-backend-webgl.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@3.7.0"></script>
+
+  <script>
+    // ===== Util =====
+    const $ = (sel)=>document.querySelector(sel);
+    const statusEl = $('#status');
+    const scoreEl  = $('#score');
+    const moveEl   = $('#moveName');
+    const progEl   = $('#prog');
+    const overlay  = $('#overlay');
+    const octx     = overlay.getContext('2d');
+
+    let detector, running=false, score=0, lastMatch=false, basePose=null, audio=null, metro=null;
+    const video = $('#video');
+
+    const MOVES = [
+      {name:'Mãos para o Alto', duration:6, check: isHandsUp},
+      {name:'T-Pose',           duration:6, check: isTPose},
+      {name:'Dab',              duration:6, check: isDab},
+      {name:'Agacha & Levanta', duration:6, check: isSquat},
+      {name:'Passo Lateral',    duration:6, check: isSideStep}
+    ];
+
+    function within(a,b,tol){ return Math.abs(a-b) <= tol; }
+    function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+
+    const KP_INDEX = {
+      nose:0, leftEye:1,rightEye:2,leftEar:3,rightEar:4,
+      leftShoulder:5,rightShoulder:6,leftElbow:7,rightElbow:8,
+      leftWrist:9,rightWrist:10,leftHip:11,rightHip:12,
+      leftKnee:13,rightKnee:14,leftAnkle:15,rightAnkle:16
+    };
+
+    function get(pose, name){ return pose.keypoints[KP_INDEX[name]]; }
+    function mid(a,b){ return {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; }
+
+    function normPose(pose){
+      // normaliza por tronco para reduzir efeito de distância
+      const ls = get(pose,'leftShoulder');
+      const rs = get(pose,'rightShoulder');
+      const lh = get(pose,'leftHip');
+      const rh = get(pose,'rightHip');
+      const center = mid(mid(ls,rs), mid(lh,rh));
+      const scale = dist(mid(ls,rs), mid(lh,rh)) || 1;
+      const out = {};
+      for(const [k,i] of Object.entries(KP_INDEX)){
+        const p = pose.keypoints[i];
+        out[k] = {x:(p.x-center.x)/scale, y:(p.y-center.y)/scale, score:p.score};
+      }
+      return out;
+    }
+
+    function confOK(p){ return (p?.score||0) > 0.3; }
+
+    // ===== Heurísticas de movimentos =====
+    function isHandsUp(pose){
+      const n = get(pose,'nose');
+      const lw = get(pose,'leftWrist');
+      const rw = get(pose,'rightWrist');
+      return confOK(n)&&confOK(lw)&&confOK(rw) && lw.y < n.y && rw.y < n.y;
+    }
+
+    function isTPose(pose){
+      const ls=get(pose,'leftShoulder'), rs=get(pose,'rightShoulder');
+      const lw=get(pose,'leftWrist'), rw=get(pose,'rightWrist');
+      if(![ls,rs,lw,rw].every(confOK)) return false;
+      const vTol=40; // proximidade vertical
+      const hTol=80; // braços esticados
+      return Math.abs(lw.y-ls.y)<vTol && Math.abs(rw.y-rs.y)<vTol &&
+             Math.abs(lw.x-ls.x)>hTol && Math.abs(rw.x-rs.x)>hTol;
+    }
+
+    function isDab(pose){
+      const lw=get(pose,'leftWrist'), rs=get(pose,'rightShoulder');
+      const rw=get(pose,'rightWrist'), rh=get(pose,'rightHip');
+      if(![lw,rs,rw,rh].every(confOK)) return false;
+      const nearFace = dist(lw, rs) < 80; // braço esquerdo cruzado perto do rosto
+      const otherDown = rw.y > rh.y;      // braço direito para baixo
+      return nearFace && otherDown;
+    }
+
+    function isSquat(pose){
+      const lh=get(pose,'leftHip'), rh=get(pose,'rightHip');
+      const lk=get(pose,'leftKnee'), rk=get(pose,'rightKnee');
+      if(![lh,rh,lk,rk].every(confOK)) return false;
+      const hipY=(lh.y+rh.y)/2, kneeY=(lk.y+rk.y)/2;
+      return (hipY > kneeY - 20); // quadril baixo (simples)
+    }
+
+    function isSideStep(pose){
+      const la=get(pose,'leftAnkle'), ra=get(pose,'rightAnkle');
+      if(![la,ra].every(confOK)) return false;
+      return Math.abs(la.x-ra.x) > 120; // pés afastados
+    }
+
+    // ===== Desenho =====
+    const EDGES = [
+      ['leftShoulder','rightShoulder'],['leftShoulder','leftElbow'],['leftElbow','leftWrist'],
+      ['rightShoulder','rightElbow'],['rightElbow','rightWrist'],['leftShoulder','leftHip'],
+      ['rightShoulder','rightHip'],['leftHip','rightHip'],['leftHip','leftKnee'],
+      ['leftKnee','leftAnkle'],['rightHip','rightKnee'],['rightKnee','rightAnkle']
+    ];
+
+    function drawPose(pose){
+      octx.clearRect(0,0,overlay.width,overlay.height);
+      if(!pose) return;
+      // esqueletos
+      octx.lineWidth = 4; octx.strokeStyle = 'rgba(167,139,250,0.95)';
+      for(const [a,b] of EDGES){
+        const pa=get(pose,a), pb=get(pose,b);
+        if(confOK(pa) && confOK(pb)){
+          octx.beginPath(); octx.moveTo(pa.x,pa.y); octx.lineTo(pb.x,pb.y); octx.stroke();
+        }
+      }
+      // pontos
+      for(const [name] of Object.entries(KP_INDEX)){
+        const p = get(pose,name);
+        if(!confOK(p)) continue;
+        octx.fillStyle='white';
+        octx.beginPath(); octx.arc(p.x,p.y,4,0,Math.PI*2); octx.fill();
+      }
+    }
+
+    // ===== Fluxo do jogo =====
+    let currentMoveIndex = 0; let moveStartTime = 0; let totalDuration = 0;
+    function currentMove(){ return MOVES[currentMoveIndex]; }
+
+    function resetGame(){
+      score=0; scoreEl.textContent=score;
+      currentMoveIndex=0; moveStartTime=performance.now();
+      totalDuration = MOVES.reduce((a,m)=>a+m.duration,0);
+      moveEl.textContent = MOVES[0].name;
+      progEl.style.width='0%';
+    }
+
+    async function setupCamera(){
+      const stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:540},facingMode:'user'}, audio:false});
+      video.srcObject = stream;
+      await new Promise(r=>video.onloadedmetadata=r);
+      video.play();
+      overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+    }
+
+    async function loadModel(){
+      await tf.setBackend('webgl');
+      detector = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, {modelType:'Lightning'});
+    }
+
+    async function init(){
+      try{
+        statusEl.textContent='solicitando câmera…';
+        await setupCamera();
+        statusEl.textContent='carregando IA…';
+        await loadModel();
+        statusEl.textContent='pronto!';
+        $('#btnStart').disabled=false;
+      }catch(err){
+        console.error(err);
+        statusEl.innerHTML = 'erro ao iniciar câmera/modelo. Veja o console. '; 
+      }
+    }
+
+    function playMetronome(){
+      if(metro){ metro.pause(); metro.currentTime=0; }
+      metro = new Audio();
+      // Gera um clique de batida simples com WebAudio? Usaremos um loop de beep curto embutido (data URI)
+      metro.src = 'data:audio/wav;base64,UklGRmQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYAZGF0YUwAAAABAQEBBQUFBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw==';
+      metro.loop = true; metro.playbackRate = 1.0; metro.volume = 0.25; metro.play();
+    }
+
+    function stopAudio(){ if(audio){ audio.pause(); audio.currentTime=0; } if(metro){ metro.pause(); metro.currentTime=0; } }
+
+    $('#fileMusic').addEventListener('change', (e)=>{
+      const file = e.target.files?.[0];
+      if(!file) return; stopAudio();
+      audio = new Audio(URL.createObjectURL(file));
+    });
+
+    $('#btnMetronome').addEventListener('click',()=>{ stopAudio(); playMetronome(); });
+
+    $('#btnCalib').addEventListener('click',()=>{ basePose=null; statusEl.textContent='Calibre: fique parado, braços relaxados'; setTimeout(()=>{ basePose='ready'; }, 3000); });
+
+    $('#btnStart').addEventListener('click',()=>{ if(!detector) return; stopAudio(); if(audio) audio.play(); resetGame(); running=true; loop(); });
+    $('#btnStop').addEventListener('click',()=>{ running=false; stopAudio(); statusEl.textContent='parado'; });
+
+    async function loop(){
+      if(!running) return;
+      const poses = await detector.estimatePoses(video, {flipHorizontal:true});
+      const pose = poses[0];
+      drawPose(pose);
+      if(pose){
+        // progresso & passos
+        const now = performance.now();
+        const elapsedMove = (now - moveStartTime)/1000;
+        const move = currentMove();
+        const progress = (MOVES.slice(0,currentMoveIndex).reduce((a,m)=>a+m.duration,0) + Math.min(elapsedMove,move.duration)) / totalDuration;
+        progEl.style.width = (progress*100).toFixed(1)+'%';
+        moveEl.textContent = move.name;
+
+        // checagem
+        const matched = move.check(pose);
+        statusEl.innerHTML = matched ? '<span class="good">✔ combinou!</span>' : '<span class="warn">… imite o passo</span>';
+        // pontuar quando transita de não-match -> match (evita somar demais por frame)
+        if(matched && !lastMatch){ score += 10; scoreEl.textContent = score; }
+        lastMatch = matched;
+
+        if(elapsedMove >= move.duration){
+          currentMoveIndex++;
+          if(currentMoveIndex >= MOVES.length){
+            running=false; stopAudio(); statusEl.innerHTML = `<span class="good">🎉 Fim! Pontos: ${score}</span>`; progEl.style.width='100%';
+          }else{
+            moveStartTime = now; lastMatch=false;
+          }
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    init();
+  </script>
+</body>
+</html>
